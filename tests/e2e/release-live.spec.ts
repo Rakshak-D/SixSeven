@@ -25,7 +25,7 @@ async function signIn(browser: Browser, page: Page, role: keyof typeof DemoAccou
   }
 }
 
-test.use({ trace: "off", screenshot: "off", video: "off" });
+test.use({ actionTimeout: 15000, trace: "off", screenshot: "off", video: "off" });
 
 test("three real sessions preserve project access and wage privacy after reload", async ({
   browser,
@@ -60,7 +60,7 @@ test("three real sessions preserve project access and wage privacy after reload"
           ["owner", owner],
           ["contractor", contractor],
         ] as const) {
-          await desktop.getByLabel("Their email or mobile number").fill(DemoAccountEmail[role]);
+          await desktop.getByLabel("Their email", { exact: true }).fill(DemoAccountEmail[role]);
           await desktop.getByRole("combobox", { name: "Their role" }).click();
           await desktop.getByRole("option", { name: role, exact: false }).click();
           await desktop.getByRole("button", { name: "Invite", exact: true }).click();
