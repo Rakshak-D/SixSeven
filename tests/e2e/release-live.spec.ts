@@ -380,7 +380,9 @@ test("three real sessions preserve project access and wage privacy after reload"
         await desktop.reload();
         await expect(desktop.getByText("Every delivery is checked.")).toBeVisible();
         const initialPayments = await (await owner.request.get(overviewPath)).json();
-        const [bill] = initialPayments.payments;
+        const bill = initialPayments.payments.find(
+          (payment: { deliveryId: string }) => payment.deliveryId === received.id,
+        );
         expect(bill).toMatchObject({ provider: "mock", status: "pending" });
         const decide = () =>
           owner.request.post(`/api/v1/supplier-payments/${bill.id}/decision`, {
@@ -391,14 +393,23 @@ test("three real sessions preserve project access and wage privacy after reload"
         expect((await decide()).status()).toBe(200);
         expect((await decide()).status()).toBe(409);
         const finalPayments = await (await owner.request.get(overviewPath)).json();
-        expect(finalPayments.payments).toEqual([
-          expect.objectContaining({
-            id: bill.id,
-            provider: "mock",
-            status: "paid",
-            amountPaise: 90000,
-          }),
-        ]);
+        expect(finalPayments.payments).toHaveLength(2);
+        expect(finalPayments.payments).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              supplierName: "Bulk supplier",
+              status: "pending",
+              amountPaise: 0,
+              heldBecause: "Supplier needs owner approval",
+            }),
+            expect.objectContaining({
+              id: bill.id,
+              provider: "mock",
+              status: "paid",
+              amountPaise: 90000,
+            }),
+          ]),
+        );
         const consumeBag = () =>
           contractor.request.post(`${apiPath}/usages`, {
             data: {
