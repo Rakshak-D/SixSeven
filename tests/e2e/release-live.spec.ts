@@ -76,7 +76,9 @@ test("three real sessions preserve project access and wage privacy after reload"
         }
         const contractorPage = contractor.pages()[0];
         await contractorPage.getByRole("link", { name: new RegExp(name) }).click();
-        await expect(contractorPage.getByRole("heading", { name: "Today" })).toBeVisible();
+        await expect(
+          contractorPage.getByRole("heading", { name: "Today", exact: true }),
+        ).toBeVisible();
         const teamPath = new URL(desktop.url()).pathname;
         const projectPath = new URL(contractorPage.url()).pathname;
         const apiPath = `/api/v1${projectPath}`;
