@@ -217,11 +217,12 @@ describe("project membership and contracts", () => {
     await failure(await call(greenfield, resource, outsider, body), 404, "NOT_FOUND");
   });
 
-  it("requires contractors for all four writes and restricts worker wage rates", async () => {
+  it("enforces write permissions and restricts worker wage rates", async () => {
     const [before] = await getDatabase()
       .sql`select count(*)::int as entries from audit_log where project_id = ${greenfield}`;
     for (const actor of [owner, engineer]) {
       for (const [resource, body] of operations.filter(([, body]) => body !== undefined)) {
+        if (resource === "materials" && actor === engineer) continue;
         await failure(await call(greenfield, resource, actor, body), 403, "FORBIDDEN");
       }
       for (const resource of ["materials", "stock", "movements"]) {
@@ -251,6 +252,13 @@ describe("project membership and contracts", () => {
       400,
       "VALIDATION_ERROR",
     );
+  });
+
+  it("allows engineers to create materials and records the responsible actor", async () => {
+    const created = await material(greenfield, engineer);
+    const events = await getDatabase()
+      .sql`select actor_id from audit_log where entity = 'material' and entity_id = ${created.id}`;
+    expect(events).toEqual([{ actor_id: engineer.userId }]);
   });
 
   it("projects material fields and rejects caller-supplied stock", async () => {
