@@ -20,16 +20,24 @@ Three roles share one project. Each sees only what their job needs.
 
 | Role | Main screens | What they do |
 |---|---|---|
-| **Site engineer** | Home, Logs, Site, Stock · **Review** | Starts the project, imports Revit quantities (.xlsx), writes the checklist, invites the team. Verifies deliveries and bag codes, reviews task photos, uploads steel-marking photos. Sees no wage amounts. |
+| **Site engineer** | Home, Logs, Site, Stock · **Review** | Starts the project, imports Revit quantities (.xlsx), writes the checklist, invites the team. Verifies deliveries, reviews task photos and manages project membership. Sees no wage amounts. |
 | **Contractor** | Today, Stock, Site, Wages · **Log** | Logs deliveries, material usage and attendance from a phone. Works checklist tasks with photo proof. Pays wages and manages workers. |
 | **Owner** | Home, Logs, Site, Money · **Approvals** | Sees spend against budget and spend over time. Approves changes with a note. Manages suppliers, orders and (mock) supplier payments, and reviews flags. |
 
-Features in this build:
+Engineers can invite other engineers, contractors and owners by email. Invitees can accept or
+decline. Engineers can revoke pending invitations and remove other members without losing their
+past entries.
+
+The prototype screens cover day-to-day site work. Scheduled arrivals, bag tracking, steel photo
+uploads and challan attachments are available through the [API](docs/API.md). The [demo guide](docs/DEMO.md)
+walks through the screens.
+
+### Features
 
 - **Stock ledger.** Deliveries and usage are append-only stock movements. The balance can never go
   negative, and over-use is refused with a 409. A supplier challan number can only be used once per
   project.
-- **Bag codes.** A material can opt in to tracked bags. The engineer registers one code per bag on
+- **Bag codes (API).** A material can opt in to tracked bags. The engineer registers one code per bag on
   delivery, and each code can be used only once, for that material in that project.
 - **Attendance and wages.** Half-day attendance, the worker's rate copied onto each entry, and wages
   calculated on the server in integer paise. The wage sheet exports to PDF and CSV, and the CSV
@@ -40,7 +48,7 @@ Features in this build:
   the engineer asks, the contractor votes, and the owner makes the final call. An accepted change is
   applied once, in the same transaction.
 - **Checklist with proof.** The contractor starts a task and submits a note with photos, and the
-  engineer accepts it or sends it back. Tasks marked for steel need photos of the steel markings
+  engineer accepts it or sends it back. Tasks marked for steel need API uploads of photos of the steel markings
   (brand, BIS mark, MTC number) before the engineer can accept them.
 - **Supplier payments (mock).** Only the owner approves suppliers, orders and payments. A payment
   goes only to an approved supplier, for an engineer-verified delivery, within the approved order.
