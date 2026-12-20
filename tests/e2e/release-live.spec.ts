@@ -297,7 +297,10 @@ test("three real sessions preserve project access and wage privacy after reload"
         const capturePhoto = expected.getByRole("button", { name: "Capture", exact: true });
         await expect(capturePhoto).toBeEnabled();
         await capturePhoto.press("Enter");
-        await expected.getByRole("button", { name: "Attach challan photo" }).press("Enter");
+        const attach = expected.getByRole("button", { name: "Attach challan photo" });
+        // Camera capture encodes the file asynchronously before enabling the upload.
+        await expect(attach).toBeEnabled();
+        await attach.press("Enter");
         await expect(expected.getByText("Challan evidence saved.")).toBeVisible();
         const savedPhoto = await expected
           .getByRole("link", { name: "Open saved photo" })
@@ -457,7 +460,10 @@ test("three real sessions preserve project access and wage privacy after reload"
         await expect(myPhone.getByLabel("Indian mobile number")).toHaveValue("+919876543210");
         const contact = await (await engineer.request.get("/api/v1/me/phone-verification")).json();
         expect(contact).toMatchObject({ phone: "+919876543210", verified: false });
-        await myPhone.getByRole("button", { name: "Remove contact number" }).click();
+        const remove = myPhone.getByRole("button", { name: "Remove contact number" });
+        // Keep the real pointer click clear of the fixed phone navigation.
+        await remove.evaluate((button) => button.scrollIntoView({ block: "center" }));
+        await remove.click();
         await expect(myPhone.getByLabel("Indian mobile number")).toHaveValue("");
       } finally {
         await contractor.close();
