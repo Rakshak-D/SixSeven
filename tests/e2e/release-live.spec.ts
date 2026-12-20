@@ -25,7 +25,7 @@ async function signIn(browser: Browser, page: Page, role: keyof typeof DemoAccou
   }
 }
 
-test.use({ trace: "off", screenshot: "off", video: "off" });
+test.use({ actionTimeout: 15000, trace: "off", screenshot: "off", video: "off" });
 
 test("three real sessions preserve project access and wage privacy after reload", async ({
   browser,
@@ -60,7 +60,7 @@ test("three real sessions preserve project access and wage privacy after reload"
           ["owner", owner],
           ["contractor", contractor],
         ] as const) {
-          await desktop.getByLabel("Their email or mobile number").fill(DemoAccountEmail[role]);
+          await desktop.getByLabel("Their email", { exact: true }).fill(DemoAccountEmail[role]);
           await desktop.getByRole("combobox", { name: "Their role" }).click();
           await desktop.getByRole("option", { name: role, exact: false }).click();
           await desktop.getByRole("button", { name: "Invite", exact: true }).click();
@@ -76,30 +76,41 @@ test("three real sessions preserve project access and wage privacy after reload"
         }
         const contractorPage = contractor.pages()[0];
         await contractorPage.getByRole("link", { name: new RegExp(name) }).click();
-        await contractorPage.getByRole("button", { name: "Add material" }).click();
-        await contractorPage.getByLabel("Material name").fill("Release cement");
-        await contractorPage.getByLabel("Unit", { exact: true }).fill("bag");
-        await contractorPage.getByLabel("Planned quantity").fill("30");
-        await contractorPage.getByLabel("Unit cost (₹)").fill("450");
-        await contractorPage.getByLabel("Tolerance (%)").fill("5");
-        await contractorPage.getByLabel("Low-stock threshold").fill("3");
-        await contractorPage.getByLabel("Track unique bag codes").check();
-        await contractorPage.getByRole("button", { name: "Save material" }).click();
-        await expect(contractorPage.getByText("Material saved.")).toBeVisible();
+        await expect(
+          contractorPage.getByRole("heading", { name: "Today", exact: true }),
+        ).toBeVisible();
+        const teamPath = new URL(desktop.url()).pathname;
+        const projectPath = new URL(contractorPage.url()).pathname;
+        const apiPath = `/api/v1${projectPath}`;
+        await desktop.goto(projectPath);
+        await desktop.getByRole("button", { name: "Add a material" }).press("Enter");
+        const setup = desktop.getByRole("dialog", { name: "Add a material" });
+        await setup.getByLabel("Material", { exact: true }).fill("Release sand");
+        await setup.getByLabel("Unit", { exact: true }).fill("kg");
+        await setup.getByLabel("Planned quantity").fill("30");
+        await setup.getByLabel("Rate per unit (₹)").fill("450");
+        await setup.getByLabel("Allowed overuse (%)").fill("5");
+        await setup.getByLabel("Stock alert below (quantity)").fill("3");
+        await setup.getByRole("button", { name: "Add material" }).click();
+        await expect(setup.getByText("Added Release sand.")).toBeVisible();
+        await desktop.keyboard.press("Escape");
+
+        await contractorPage.goto(`${projectPath}/wages`);
+        const crew = contractorPage.getByRole("region", { name: "Workers" });
+        await crew.getByRole("button", { name: "Add worker" }).press("Enter");
+        const addWorker = contractorPage.getByRole("dialog", { name: "Add a worker" });
+        await addWorker.getByLabel("Name", { exact: true }).fill("Release mason");
+        await addWorker.getByLabel("Trade").fill("Mason");
+        await addWorker.getByLabel("Daily rate (₹)").fill("900");
+        await addWorker.getByRole("button", { name: "Add worker" }).click();
+        await expect(addWorker.getByText("Added Release mason.")).toBeVisible();
         await contractorPage.keyboard.press("Escape");
-        await contractorPage.getByRole("button", { name: "Manage workers" }).click();
-        await contractorPage.getByLabel("Worker name").fill("Release mason");
-        await contractorPage.getByLabel("Trade").fill("Mason");
-        await contractorPage.getByLabel("Daily rate (₹)").fill("900");
-        await contractorPage.getByRole("button", { name: "Add worker" }).click();
-        await expect(contractorPage.getByText("Worker added.")).toBeVisible();
-        await contractorPage.keyboard.press("Escape");
+        await contractorPage.goto(projectPath);
         await contractorPage.getByRole("tab", { name: "Attendance" }).click();
         await contractorPage.getByText("Half", { exact: true }).click();
         await expect(contractorPage.getByRole("radio", { name: "Half" })).toBeChecked();
         await contractorPage.getByRole("button", { name: /Save.*1 half/ }).click();
         const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format();
-        const projectPath = new URL(contractorPage.url()).pathname;
         const filter = `from=${date}&to=${date}`;
         const attendancePath = `/api/v1${projectPath}/attendance?${filter}`;
         await expect
@@ -236,35 +247,79 @@ test("three real sessions preserve project access and wage privacy after reload"
           ).status(),
         ).toBe(201);
         expect((await review()).status()).toBe(200);
-        await contractorPage.getByRole("button", { name: "Manage workers" }).click();
-        await contractorPage.getByRole("button", { name: "Deactivate Release mason" }).click();
-        await contractorPage.getByLabel("Deactivation reason").fill("Release fixture completed");
-        await contractorPage.getByRole("button", { name: "Confirm deactivation" }).click();
-        await expect(contractorPage.getByText("Worker deactivated.")).toBeVisible();
-        const path = new URL(contractorPage.url()).pathname;
-        const materials = await (await contractor.request.get(`/api/v1${path}/materials`)).json();
-        expect(materials).toEqual([
-          expect.objectContaining({ name: "Release cement", tracksBags: true }),
-        ]);
-        const workers = await (await contractor.request.get(`/api/v1${path}/workers`)).json();
+        await contractorPage.goto(`${projectPath}/wages`);
+        await crew.getByRole("button", { name: "Remove", exact: true }).press("Enter");
+        const removeWorker = contractorPage.getByRole("dialog", { name: "Remove Release mason" });
+        await removeWorker.getByLabel("Reason").fill("Release fixture completed");
+        await removeWorker.getByRole("button", { name: "Remove Release mason" }).click();
+        await expect(removeWorker).toBeHidden();
+        const workers = await (await contractor.request.get(`${apiPath}/workers`)).json();
         expect(workers).toEqual([
           expect.objectContaining({ name: "Release mason", active: false }),
         ]);
-        await contractorPage.keyboard.press("Escape");
-        await contractorPage.getByRole("tab", { name: "Delivery" }).click();
-        const expected = contractorPage.getByRole("region", { name: "Expected deliveries" });
-        await expected.getByText("Schedule delivery", { exact: true }).click();
-        await expected.getByLabel("Expected quantity").fill("2");
-        await expected.getByLabel("Expected supplier").fill("Synthetic release supplier");
-        await expected.getByRole("button", { name: "Save schedule" }).click();
-        await expect(expected.getByText(/Synthetic release supplier.*pending/)).toBeVisible();
-        await expected.getByText("Record arrival or rejection").click();
-        await expected.getByLabel("Unit cost (₹)").fill("450");
-        await expected.getByLabel("Challan number").fill("RELEASE-1");
-        await expected.getByLabel("Arrival note").fill("Synthetic delivery for the release test");
-        await expected.getByRole("button", { name: "Record arrival" }).click();
-        await expect(expected.getByText(/Synthetic release supplier.*accepted/)).toBeVisible();
-        const apiPath = `/api/v1${path}`;
+
+        // Exercise the contractor's current bulk delivery and usage forms first.
+        await contractorPage.goto(projectPath);
+        const delivery = contractorPage.getByRole("form", { name: "Record a delivery" });
+        await delivery.getByLabel(/Quantity/).fill("2");
+        await delivery.getByLabel("Cost per unit (₹)").fill("450");
+        await delivery.getByLabel("Supplier").fill("Bulk supplier");
+        await delivery.getByLabel("Challan number").fill("BULK-1");
+        await delivery.getByLabel("Note").fill("Bulk delivery for the test slab");
+        await delivery.getByRole("button", { name: "Save delivery" }).press("Enter");
+        await expect(delivery.getByText(/Saved. On site now/)).toBeVisible();
+        await desktop.reload();
+        await desktop.getByRole("button", { name: "Verify", exact: true }).press("Enter");
+        await desktop.getByLabel("Your note").fill("Checked the bulk delivery");
+        await desktop.getByRole("button", { name: "It arrived as recorded" }).click();
+        await expect(desktop.getByText("Every delivery is checked.")).toBeVisible();
+        await contractorPage.getByRole("tab", { name: "Usage" }).click();
+        const usage = contractorPage.getByRole("form", { name: "Record usage" });
+        await usage.getByLabel(/Quantity/).fill("1");
+        await usage.getByLabel("Where was it used?").fill("Test slab");
+        await usage.getByRole("button", { name: "Save usage" }).press("Enter");
+        await expect(usage.getByText(/Saved. On site now/)).toBeVisible();
+
+        // Tracked bags and scheduled arrivals are API-only in the current prototype.
+        const tracked = await contractor.request.post(`${apiPath}/materials`, {
+          data: {
+            name: "Release cement",
+            unit: "bag",
+            plannedQty: 30,
+            unitCostPaise: 45000,
+            tolerancePct: 5,
+            lowStockQty: 3,
+            tracksBags: true,
+          },
+        });
+        expect(tracked.status()).toBe(201);
+        const cement = await tracked.json();
+        expect(cement).toMatchObject({ name: "Release cement", tracksBags: true });
+        const order = { materialId: cement.id, qty: 2, supplier: "Synthetic release supplier" };
+        const scheduled = await contractor.request.post(`${apiPath}/expected-deliveries`, {
+          data: { ...order, expectedOn: date },
+        });
+        expect(scheduled.status()).toBe(201);
+        const pending = await scheduled.json();
+        expect(pending.status).toBe("pending");
+        const arrival = await contractor.request.post(
+          `/api/v1/expected-deliveries/${pending.id}/accept`,
+          {
+            data: {
+              ...order,
+              unitCostPaise: 45000,
+              challanNo: "RELEASE-1",
+              occurredOn: date,
+              note: "Synthetic delivery for the release test",
+            },
+          },
+        );
+        expect(arrival.status()).toBe(201);
+        const received = await arrival.json();
+        const schedules = await contractor.request.get(`${apiPath}/expected-deliveries?status=all`);
+        expect(await schedules.json()).toContainEqual(
+          expect.objectContaining({ id: pending.id, status: "accepted", deliveryId: received.id }),
+        );
         const overviewPath = `${apiPath}/supplier-payments`;
         expect((await contractor.request.get(overviewPath)).status()).toBe(403);
         expect(
@@ -296,7 +351,7 @@ test("three real sessions preserve project access and wage privacy after reload"
             await owner.request.post(`${apiPath}/orders`, {
               data: {
                 supplierId: supplier.id,
-                materialId: materials[0].id,
+                materialId: cement.id,
                 qty: 2,
                 maxUnitPricePaise: 45000,
                 note: "Approved two bags for the site",
@@ -315,15 +370,19 @@ test("three real sessions preserve project access and wage privacy after reload"
             },
           });
         expect((await setCap(50000)).status()).toBe(200);
-        const teamPath = new URL(desktop.url()).pathname;
-        await desktop.goto(path);
-        await desktop.getByRole("button", { name: "Verify", exact: true }).click();
-        await desktop.getByLabel("Your note").fill("Counted both sealed bags on site");
-        await desktop.getByLabel("Bag codes").fill("release-a\nrelease-b");
-        await desktop.getByRole("button", { name: "It arrived as recorded" }).click();
+        const verification = await engineer.request.post(
+          `${apiPath}/deliveries/${received.id}/verify`,
+          {
+            data: { note: "Counted both sealed bags on site", codes: ["release-a", "release-b"] },
+          },
+        );
+        expect(verification.status()).toBe(200);
+        await desktop.reload();
         await expect(desktop.getByText("Every delivery is checked.")).toBeVisible();
         const initialPayments = await (await owner.request.get(overviewPath)).json();
-        const [bill] = initialPayments.payments;
+        const bill = initialPayments.payments.find(
+          (payment: { deliveryId: string }) => payment.deliveryId === received.id,
+        );
         expect(bill).toMatchObject({ provider: "mock", status: "pending" });
         const decide = () =>
           owner.request.post(`/api/v1/supplier-payments/${bill.id}/decision`, {
@@ -334,30 +393,41 @@ test("three real sessions preserve project access and wage privacy after reload"
         expect((await decide()).status()).toBe(200);
         expect((await decide()).status()).toBe(409);
         const finalPayments = await (await owner.request.get(overviewPath)).json();
-        expect(finalPayments.payments).toEqual([
-          expect.objectContaining({
-            id: bill.id,
-            provider: "mock",
-            status: "paid",
-            amountPaise: 90000,
-          }),
-        ]);
-        await contractorPage.getByRole("tab", { name: "Usage" }).click();
-        const usage = contractorPage.getByRole("form", { name: "Record usage" });
-        const fillUsage = async () => {
-          await usage.getByLabel(/Quantity/).fill("1");
-          await usage.getByLabel("Where was it used?").fill("Test slab");
-          await usage.getByLabel("Registered bag codes").fill("release-a");
-          await usage.getByRole("button", { name: "Save usage" }).click();
-        };
-        await fillUsage();
-        await expect(usage.getByText(/Saved. On site now/)).toBeVisible();
-        await fillUsage();
-        await expect(usage.getByRole("alert")).toBeVisible();
-        const stock = await (await contractor.request.get(`/api/v1${path}/stock`)).json();
-        expect(stock).toEqual([
-          expect.objectContaining({ materialId: materials[0].id, balance: 1 }),
-        ]);
+        expect(finalPayments.payments).toHaveLength(2);
+        expect(finalPayments.payments).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              supplierName: "Bulk supplier",
+              status: "pending",
+              amountPaise: 0,
+              heldBecause: "Supplier needs owner approval",
+            }),
+            expect.objectContaining({
+              id: bill.id,
+              provider: "mock",
+              status: "paid",
+              amountPaise: 90000,
+            }),
+          ]),
+        );
+        const consumeBag = () =>
+          contractor.request.post(`${apiPath}/usages`, {
+            data: {
+              materialId: cement.id,
+              qty: 1,
+              occurredOn: date,
+              note: "Test slab",
+              bagCodes: ["release-a"],
+            },
+          });
+        expect((await consumeBag()).status()).toBe(201);
+        const duplicate = await consumeBag();
+        expect(duplicate.status()).toBe(409);
+        expect((await duplicate.json()).error.code).toBe("BAG_CODE_USED");
+        const stock = await (await contractor.request.get(`${apiPath}/stock`)).json();
+        expect(stock).toContainEqual(
+          expect.objectContaining({ materialId: cement.id, balance: 1 }),
+        );
         await desktop.goto(teamPath);
         await desktop.reload();
         await expect(desktop.getByText("Accepted", { exact: true })).toHaveCount(2);
